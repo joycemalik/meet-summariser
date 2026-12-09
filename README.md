@@ -1,4 +1,4 @@
-# Meet Summarizer
+# Meet Summariser
 
 Chrome extension that captures Google Meet captions and turns them into AI meeting notes (TL;DR, decisions, action items), with one-click Gmail sending.
 
