@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Meet Transcriber Settings</title><style>
+body{font:14px system-ui;max-width:560px;margin:30px auto}
+label{display:block;margin:14px 0 4px;font-weight:600}
+input[type=text],input[type=password],input[type=email],select{width:100%;padding:7px;box-sizing:border-box}
+.hint{color:#666;font-size:12px}
+button{margin-top:18px;padding:8px 16px}
+</style></head><body>
+<h2>Meet Transcriber — Settings</h2>
+<label>AI provider</label>
+<select id="provider">
+  <option value="gemini">Google Gemini (free API key)</option>
+  <option value="claude">Anthropic Claude (paid API key)</option>
+</select>
+<div class="hint" id="keyhint"></div>
+<label>API key</label>
+<input type="password" id="apiKey" placeholder="paste key here">
+<label>Default recipient email</label>
+<input type="email" id="email" placeholder="team@example.com">
+<label><input type="checkbox" id="autoSummarize"> Auto-generate AI notes when meeting ends</label>
+<label><input type="checkbox" id="autoOpen"> Auto-open the report tab</label>
+<button id="save">Save</button> <span id="msg"></span>
+<script src="ai.js"></script><script src="options.js"></script>
+</body></html>

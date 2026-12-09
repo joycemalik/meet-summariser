@@ -1,0 +1,147 @@
+// Shared AI summarizer (used by background.js and report.js).
+const DEFAULT_SETTINGS = {
+  provider: 'gemini', apiKey: '', email: '', autoSummarize: true, autoOpen: true
+};
+
+async function getSettings() {
+  const { settings } = await chrome.storage.local.get('settings');
+  return { ...DEFAULT_SETTINGS, ...(settings || {}) };
+}
+
+function formatTranscript(t) {
+  const lines = [`Google Meet transcript — ${t.meetingId}`, `Started: ${t.startedAt}`, ''];
+  for (const e of t.entries) lines.push(`[${e.time}] ${e.speaker}: ${e.text}`);
+  return lines.join('\n');
+}
+
+const PROMPT = `You are an expert meeting note-taker. Below is an auto-generated caption transcript of a Google Meet call (captions may contain recognition errors; infer meaning sensibly).
+
+Write meeting notes in Markdown with exactly these sections:
+## TL;DR
+(3-5 bullet summary)
+## Attendees
+## Key Discussion Points
+## Decisions
+## Action Items
+(- [ ] task — owner — due date if mentioned)
+## Open Questions
+## Detailed Notes
+(thorough, organized by topic, in chronological order)
+
+If a section has nothing, write "None noted." Do not invent facts.
+
+TRANSCRIPT:
+`;
+
+async function summarize(t, s, step = () => {}) {
+  if (!s.apiKey) throw new Error('No API key set. Open the extension Settings to add one.');
+  let text = formatTranscript(t);
+  const MAX = 400000; // chars; keeps well within model context
+  if (text.length > MAX) text = text.slice(0, MAX / 2) + '\n...[middle trimmed]...\n' + text.slice(-MAX / 2);
+
+  step(`Prepared transcript: ${t.entries.length} lines, ~${Math.round(text.length / 4).toLocaleString()} tokens`);
+  if (s.provider === 'claude') {
+    step('Sending to Claude (claude-sonnet-5-5)… this can take 20–60s');
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': s.apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-5-5', max_tokens: 8000,
+        messages: [{ role: 'user', content: PROMPT + text }]
+      })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error('Claude API: ' + (j.error?.message || r.status));
+    step('Claude replied ✓');
+    return j.content.filter(c => c.type === 'text').map(c => c.text).join('');
+  }
+
+  return geminiWithFallback(PROMPT + text, s.apiKey, step);
+}
+
+// Best first. Matched against the model IDs your key can actually use.
+const GEMINI_PREFS = [
+  /^gemini-4-hydrogen/, /^gemini-3\.8-flash(?!-lite)/, /^gemini-3\.6-flash(?!-lite)/,
+  /^gemini-3-flash(?!-lite)/, /^gemini-3\.5-flash-lite/, /^gemini-3\.1-flash-lite/,
+  /^gemini-2\.5-flash-lite/
+];
+const SKIP = /tts|image|live|audio|transcribe|embedding|robotics|preview-image|computer/i;
+const GEMINI_STATIC = ['gemini-3-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+
+async function geminiModels(key) {
+  const { gemModels } = await chrome.storage.local.get('gemModels');
+  if (gemModels && Date.now() - gemModels.at < 86400000) return gemModels.list;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=' + encodeURIComponent(key));
+    if (!r.ok) return GEMINI_STATIC;
+    const ids = ((await r.json()).models || [])
+      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map(m => m.name.replace('models/', '')).filter(id => !SKIP.test(id));
+    const list = [];
+    for (const re of GEMINI_PREFS) {
+      // Prefer the plain alias (no date/version suffix) for each family.
+      const hits = ids.filter(id => re.test(id)).sort((a, b) => a.length - b.length);
+      if (hits[0]) list.push(hits[0]);
+    }
+    const final = list.length ? list : GEMINI_STATIC;
+    await chrome.storage.local.set({ gemModels: { at: Date.now(), list: final } });
+    return final;
+  } catch { return GEMINI_STATIC; }
+}
+
+async function geminiWithFallback(prompt, key, step = () => {}) {
+  step('Checking which Gemini models your key can use…');
+  const models = await geminiModels(key);
+  step(`Model order: ${models.join(' → ')}`);
+  const errors = [];
+  for (const [i, model] of models.entries()) {
+    step(`Asking ${model} (${i + 1}/${models.length})… this can take 20–60s`);
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=` + encodeURIComponent(key),
+      { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) {
+      const out = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+      if (out.trim()) { step(`${model} replied ✓`); return out + `\n\n---\n_Generated by ${j.modelVersion || model}_`; }
+      errors.push(`${model}: empty response`); step(`${model} gave an empty reply → trying next`); continue;
+    }
+    const msg = j.error?.message || String(r.status);
+    // A bad key fails on every model, so stop right away.
+    if (r.status === 400 && /api key/i.test(msg) || r.status === 401) throw new Error('Gemini API: ' + msg);
+    errors.push(`${model}: ${r.status} ${msg.slice(0, 120)}`); // 404/429/5xx/limits → try next
+    step(`${model} failed (${r.status === 429 ? 'rate limit / daily quota hit' : r.status + ' ' + msg.slice(0, 60)}) → trying next`);
+  }
+  throw new Error('All Gemini models failed:\n' + errors.join('\n'));
+}
+
+// Runs a notes job and records live progress in storage so every page can show it.
+const BADGE = { working: ['…', '#1a73e8'], done: ['✓', '#188038'], error: ['!', '#d93025'] };
+function badge(state) {
+  const [text, color] = BADGE[state] || [''];
+  chrome.action?.setBadgeText({ text }); if (color) chrome.action?.setBadgeBackgroundColor({ color });
+  if (state === 'done') setTimeout(() => chrome.action?.setBadgeText({ text: '' }), 15000);
+}
+async function runNotesJob(t) {
+  const key = 'n_' + t.meetingId, begun = Date.now();
+  let steps = [];
+  const save = extra => chrome.storage.local.set({ [key]: { transcript: t, begun, steps, ...extra } });
+  const step = msg => { steps = [...steps, { at: Date.now(), msg }]; return save({ status: 'working' }); };
+  badge('working');
+  await step('Starting…');
+  try {
+    const notes = await summarize(t, await getSettings(), step);
+    steps = [...steps, { at: Date.now(), msg: `Done in ${Math.round((Date.now() - begun) / 1000)}s` }];
+    await save({ status: 'done', notes, finished: Date.now() });
+    badge('done'); return notes;
+  } catch (e) {
+    steps = [...steps, { at: Date.now(), msg: 'Failed' }];
+    await save({ status: 'error', error: String(e.message || e), finished: Date.now() });
+    badge('error'); return null;
+  }
+}

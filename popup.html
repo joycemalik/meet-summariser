@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{font:13px system-ui;width:400px;margin:10px}
+button{margin:2px 4px 8px 0;padding:6px 10px}
+a{float:right}
+#out{white-space:pre-wrap;max-height:350px;overflow:auto;background:#f4f4f4;padding:8px;border-radius:6px}
+#job{padding:8px;border-radius:6px;margin-bottom:8px;cursor:pointer;background:#f4f8fe;border:1px solid #d2e3fc}
+#job.done{background:#f3faf5;border-color:#ceead6}#job.error{background:#fdf3f2;border-color:#f6c7c3}
+.spin{display:inline-block;width:10px;height:10px;border:2px solid #c6dafc;border-top-color:#1a73e8;border-radius:50%;animation:r .8s linear infinite;margin-right:6px}
+@keyframes r{to{transform:rotate(360deg)}} #hint{color:#b06000}
+</style></head><body>
+<a href="options.html" target="_blank">⚙ Settings</a>
+<b>Meet Transcriber</b> — <span id="st"></span> <span id="hint"></span><br>
+<button id="toggle"></button><button id="notes">✨ Generate notes now</button><button id="dl">Save .txt</button><button id="clr">Clear saved</button>
+<div id="job" hidden></div>
+<div id="out">Open a Google Meet tab.</div>
+<script src="popup.js"></script></body></html>

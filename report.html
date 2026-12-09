@@ -1,0 +1,33 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Meeting Notes</title><style>
+body{font:15px/1.55 system-ui;max-width:820px;margin:30px auto;padding:0 16px;color:#222}
+.bar button{margin:0 6px 8px 0;padding:8px 14px;font-size:14px;cursor:pointer}
+#send{background:#1a73e8;color:#fff;border:0;border-radius:6px}
+#notes{border-top:1px solid #ddd;margin-top:10px}
+h2{margin-top:1.4em;font-size:1.2em} li{margin:2px 0}
+.err{color:#b00020} details pre{white-space:pre-wrap;background:#f5f5f5;padding:12px;border-radius:6px}
+#msg{color:#188038}
+button:disabled{opacity:.45;cursor:default}
+.status{border:1px solid #d2e3fc;background:#f4f8fe;border-radius:10px;padding:12px 16px;margin:10px 0}
+.status.done{border-color:#ceead6;background:#f3faf5}.status.error{border-color:#f6c7c3;background:#fdf3f2}
+.status .t{color:#666;font-size:13px;margin-left:6px}
+.log{margin:8px 0 0;padding-left:18px;font-size:13px;color:#555}.log li.cur{color:#1a73e8;font-weight:600}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #c6dafc;border-top-color:#1a73e8;border-radius:50%;animation:r .8s linear infinite;margin-right:8px;vertical-align:-2px}
+@keyframes r{to{transform:rotate(360deg)}}
+.bar{height:4px;background:#e3ecfb;border-radius:2px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:35%;background:#1a73e8;animation:sl 1.4s ease-in-out infinite}
+@keyframes sl{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+.skel i{display:block;height:14px;margin:14px 0;border-radius:4px;background:linear-gradient(90deg,#eee 25%,#f6f6f6 50%,#eee 75%);background-size:200% 100%;animation:sh 1.2s infinite}
+.skel i:nth-child(1){width:40%;height:20px}.skel i:nth-child(3){width:85%}.skel i:nth-child(4){width:60%}
+@keyframes sh{to{background-position:-200% 0}}
+pre.err{white-space:pre-wrap;color:#b00020;font-size:12px;margin:8px 0 0}
+</style></head><body>
+<h1 id="title">Meeting notes</h1>
+<div class="bar">
+  <button id="send">✉ Send via Gmail</button><button id="copy">Copy notes</button>
+  <button id="dl">Download .md</button><button id="retry">↻ Regenerate</button> <span id="msg"></span>
+</div>
+<div id="status" class="status" hidden></div>
+<div id="notes">Loading…</div>
+<details><summary>Full transcript</summary><pre id="tx"></pre></details>
+<script src="ai.js"></script><script src="report.js"></script>
+</body></html>
